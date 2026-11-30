@@ -6,7 +6,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/',
+    // GitHub Pages проєкту віддає сайт із /<назва-репозиторію>/; для власного домену задайте VITE_BASE=/
+    base: process.env.VITE_BASE || '/',
     plugins: [
       react(),
       tailwindcss(),

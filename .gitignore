@@ -145,3 +145,6 @@ data/*.db
 # Classifier evaluation (local only)
 .eval-cache/
 eval-output/
+
+# Local assistant settings
+.claude/
