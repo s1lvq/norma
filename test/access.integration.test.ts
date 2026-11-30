@@ -245,6 +245,20 @@ describe('Role-based access control', () => {
     }
   });
 
+  it('dev login on a protected deployment needs the key', async () => {
+    process.env.DEV_MODE = '1';
+    process.env.DEV_MODE_KEY = 'test-dev-key';
+    try {
+      assert.equal((await call('GET', '/api/dev/status')).json.keyRequired, true);
+      assert.equal((await call('POST', '/api/dev/login', { body: { role: 'user', plan: 'pro' } })).status, 401);
+      assert.equal((await call('POST', '/api/dev/login', { body: { role: 'user', plan: 'pro', key: 'wrong' } })).status, 401);
+      assert.equal((await call('POST', '/api/dev/login', { body: { role: 'user', plan: 'pro', key: 'test-dev-key' } })).status, 200);
+    } finally {
+      delete process.env.DEV_MODE;
+      delete process.env.DEV_MODE_KEY;
+    }
+  });
+
   it('registration cannot grant the operator role, whatever the request body says', async () => {
     const { user } = await register('sneaky@example.com', { accessRole: 'admin', role: 'admin' });
     assert.equal(user.accessRole, 'user');

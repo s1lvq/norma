@@ -22,9 +22,27 @@ const DEV_GROUP_OWNER = { email: 'dev-group-admin@dev.norma', name: 'Адмін�
 
 export class DevProfileError extends Error {}
 
-/** Режим розробника вмикається лише явно (DEV_MODE=1) і ніколи в production. */
+function devModeKey(): string | null {
+  return process.env.DEV_MODE_KEY?.trim() || null;
+}
+
+/** Режим розробника вмикається явно (DEV_MODE=1); у production — лише разом із ключем DEV_MODE_KEY. */
 export function isDevModeEnabled(): boolean {
-  return process.env.DEV_MODE === '1' && process.env.NODE_ENV !== 'production';
+  if (process.env.DEV_MODE !== '1') return false;
+  return process.env.NODE_ENV !== 'production' || devModeKey() !== null;
+}
+
+/** Чи потрібно вводити ключ: завжди, коли DEV_MODE_KEY задано. */
+export function isDevKeyRequired(): boolean {
+  return devModeKey() !== null;
+}
+
+export function isDevKeyValid(provided: unknown): boolean {
+  const expected = devModeKey();
+  if (!expected) return true;
+  if (typeof provided !== 'string') return false;
+  const digest = (value: string) => crypto.createHash('sha256').update(value).digest();
+  return crypto.timingSafeEqual(digest(provided), digest(expected));
 }
 
 async function ensureAccount(account: { email: string; name: string; position: string }): Promise<number> {

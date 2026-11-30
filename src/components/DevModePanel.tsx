@@ -6,6 +6,8 @@ import { DevRoleSelector, type DevProfile } from './DevRoleSelector.tsx';
 /** Вхід без пароля для розробника. Показується лише коли сервер запущено з DEV_MODE=1. */
 export function DevModePanel({ onAuthenticated }: { onAuthenticated: (user: UserRecord, token: string) => void }) {
   const [enabled, setEnabled] = useState(false);
+  const [keyRequired, setKeyRequired] = useState(false);
+  const [key, setKey] = useState('');
   const [profile, setProfile] = useState<DevProfile>({ role: 'user', plan: 'pro' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -13,7 +15,10 @@ export function DevModePanel({ onAuthenticated }: { onAuthenticated: (user: User
   useEffect(() => {
     apiFetch(API_BASE + '/api/dev/status')
       .then((r) => r.json())
-      .then((data: { enabled: boolean }) => setEnabled(data.enabled))
+      .then((data: { enabled: boolean; keyRequired: boolean }) => {
+        setEnabled(data.enabled);
+        setKeyRequired(data.keyRequired);
+      })
       .catch(() => setEnabled(false));
   }, []);
 
@@ -26,7 +31,7 @@ export function DevModePanel({ onAuthenticated }: { onAuthenticated: (user: User
       const res = await apiFetch(API_BASE + '/api/dev/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(profile),
+        body: JSON.stringify({ ...profile, key }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Не вдалося увійти');
@@ -42,11 +47,22 @@ export function DevModePanel({ onAuthenticated }: { onAuthenticated: (user: User
     <section className="mt-6 rounded-2xl border border-dashed border-[var(--card-border)] p-4" aria-label="Режим розробника">
       <h2 className="text-[13px] font-semibold text-[var(--text)]">Dev mode</h2>
       <p className="mt-0.5 mb-3 text-[12px] text-[var(--muted)]">Вхід без пароля й оплати — оберіть роль і тариф для перевірки.</p>
+      {keyRequired && (
+        <input
+          type="password"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+          placeholder="Ключ dev mode"
+          autoComplete="off"
+          aria-label="Ключ dev mode"
+          className="mb-4 w-full text-sm macpaw-input px-3.5 py-2.5"
+        />
+      )}
       <DevRoleSelector value={profile} onChange={setProfile} disabled={busy} />
       <button
         type="button"
         onClick={() => void enter()}
-        disabled={busy}
+        disabled={busy || (keyRequired && !key)}
         className="mt-4 w-full macpaw-btn-primary py-2.5 text-[13px] font-semibold rounded-full cursor-pointer disabled:opacity-60"
       >
         {busy ? 'Входимо…' : 'Увійти в dev mode'}

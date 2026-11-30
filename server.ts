@@ -49,7 +49,7 @@ function configureRateLimits(app: express.Express): void {
       message: { error: message },
     });
   app.use(
-    ["/api/auth/login", "/api/auth/register", "/api/auth/reset-password", "/api/account/password"],
+    ["/api/auth/login", "/api/auth/register", "/api/auth/reset-password", "/api/account/password", "/api/dev/login"],
     limiter(15, 20, "Забагато спроб. Спробуйте пізніше.")
   );
   app.use("/api/auth/forgot-password", limiter(60, 5, "Забагато запитів на скидання пароля. Спробуйте пізніше."));
