@@ -1,5 +1,4 @@
 import { API_BASE, apiFetch } from '../utils/apiBase.ts';
-import { Checkbox } from './Checkbox.tsx';
 import { useState } from 'react';
 import {
   Bell,
@@ -23,8 +22,28 @@ interface MonitoringViewProps {
   onRefreshAll: () => void;
   onDocumentDeleted?: (deletedDocId: number) => void;
   onOpenComparison: (comparisonId: number) => void;
-  /** Адміністратор групи може вести спільний моніторинг для всієї команди. */
-  canShareWithGroup?: boolean;
+  /** Роль користувача в групі: адміністратор веде спільний моніторинг, учасник бачить його. */
+  groupRole?: 'admin' | 'member' | null;
+}
+
+function SubscriptionSwitch({ label, checked, disabled, onToggle }: { label: string; checked: boolean; disabled: boolean; onToggle: () => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={onToggle}
+      className="flex items-center gap-2.5 cursor-pointer disabled:opacity-50"
+    >
+      <span className={`relative w-9 h-5 rounded-full transition-colors duration-200 ${checked ? 'bg-[var(--accent-indigo)]' : 'bg-[var(--fill-3)]'}`}>
+        <span
+          className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${checked ? 'translate-x-4' : ''}`}
+        />
+      </span>
+      <span className="text-[12.5px] font-medium text-[var(--text-2)] dark:text-[var(--muted)]">{label}</span>
+    </button>
+  );
 }
 
 export function MonitoringView({
@@ -33,9 +52,8 @@ export function MonitoringView({
   onRefreshAll,
   onDocumentDeleted,
   onOpenComparison,
-  canShareWithGroup = false,
+  groupRole = null,
 }: MonitoringViewProps) {
-  const [shareWithGroup, setShareWithGroup] = useState(false);
   const [checkingDocId, setCheckingDocId] = useState<number | null>(null);
   const [togglingDocId, setTogglingDocId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
@@ -46,14 +64,17 @@ export function MonitoringView({
     hint?: string;
   } | null>(null);
 
-  const handleToggleSubscription = async (doc: DocumentRecord) => {
+  const handleToggleSubscription = async (doc: DocumentRecord, scope: 'personal' | 'group') => {
     setTogglingDocId(doc.id);
     setStatusMessage(null);
     try {
       const res = await apiFetch(`${API_BASE}/api/documents/${doc.id}/subscribe`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subscribed: !doc.subscribed, scope: shareWithGroup ? 'group' : 'personal' }),
+        body: JSON.stringify({
+          subscribed: scope === 'group' ? !doc.groupSubscription : !doc.personalSubscribed,
+          scope,
+        }),
       });
       if (res.ok) {
         onRefreshAll();
@@ -73,7 +94,7 @@ export function MonitoringView({
       const res = await apiFetch(API_BASE + '/api/documents/fetch-open-data', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: doc.radaId, subscribe: doc.subscribed }),
+        body: JSON.stringify({ query: doc.radaId, subscribe: doc.personalSubscribed }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -192,11 +213,6 @@ export function MonitoringView({
           <h3 className="text-sm font-semibold text-[var(--text)]">
             Акти у бібліотеці ({documents.length})
           </h3>
-          {canShareWithGroup && (
-            <Checkbox checked={shareWithGroup} onChange={setShareWithGroup} className="text-xs text-[var(--muted)]">
-              Підписувати для всієї групи
-            </Checkbox>
-          )}
         </div>
 
         {documents.length === 0 ? (
@@ -211,7 +227,7 @@ export function MonitoringView({
                   <th className="py-2.5 px-4 w-32">Код акта</th>
                   <th className="py-2.5 px-4">Назва</th>
                   <th className="py-2.5 px-4 w-24">Редакцій</th>
-                  <th className="py-2.5 px-4 w-48">Відстеження</th>
+                  <th className="py-2.5 px-4 w-56">Відстеження</th>
                   <th className="py-2.5 px-4 text-right">Дії</th>
                 </tr>
               </thead>
@@ -232,30 +248,28 @@ export function MonitoringView({
                         {doc.editionCount ?? 0}
                       </td>
                       <td className="py-3.5 px-4">
-                        {/* one switch: shows the status and changes it */}
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={doc.subscribed}
-                          disabled={togglingDocId === doc.id}
-                          onClick={() => handleToggleSubscription(doc)}
-                          className="inline-flex items-center gap-2.5 cursor-pointer disabled:opacity-50"
-                        >
-                          <span
-                            className={`relative w-9 h-5 rounded-full transition-colors duration-200 ${
-                              doc.subscribed ? 'bg-[var(--accent-indigo)]' : 'bg-[var(--fill-3)]'
-                            }`}
-                          >
-                            <span
-                              className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-transform duration-200 ${
-                                doc.subscribed ? 'translate-x-4' : ''
-                              }`}
+                        <div className="space-y-2">
+                          <SubscriptionSwitch
+                            label="Мій моніторинг"
+                            checked={doc.personalSubscribed}
+                            disabled={togglingDocId === doc.id}
+                            onToggle={() => handleToggleSubscription(doc, 'personal')}
+                          />
+                          {groupRole === 'admin' && (
+                            <SubscriptionSwitch
+                              label="Для команди"
+                              checked={Boolean(doc.groupSubscription)}
+                              disabled={togglingDocId === doc.id}
+                              onToggle={() => handleToggleSubscription(doc, 'group')}
                             />
-                          </span>
-                          <span className="text-[12.5px] font-medium text-[var(--text-2)] dark:text-[var(--muted)]">
-                            {doc.subscribed ? 'Відстежується' : 'Не відстежується'}
-                          </span>
-                        </button>
+                          )}
+                          {groupRole === 'member' && doc.groupSubscription && (
+                            <p className="text-[12px] text-[var(--muted)]">
+                              Команда стежить
+                              {doc.groupSubscription.byName ? ` · налаштував(ла) ${doc.groupSubscription.byName}` : ''}
+                            </p>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 text-right">
                         <div className="inline-flex items-center gap-1.5 justify-end">

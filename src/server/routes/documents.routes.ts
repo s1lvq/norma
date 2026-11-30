@@ -17,7 +17,7 @@ const router = documentsRouter;
 async function applyRequestedSubscription(res: Response, documentId: number, requested: boolean | undefined): Promise<void> {
   const user = sessionUser(res);
   if (requested !== true || !planAtLeast(user.subscription.plan, 'pro')) return;
-  await setDocumentSubscription(documentId, { userId: user.id }, true);
+  await setDocumentSubscription(documentId, { userId: user.id }, true, user.id);
 }
 
 router.get('/api/documents', async (req, res) => {
@@ -486,9 +486,9 @@ router.post('/api/documents/:id/subscribe', requirePlan('pro'), async (req, res)
     if (user.group?.memberRole !== 'admin' || user.subscription.plan !== 'team') {
       return res.status(403).json({ error: 'Спільний моніторинг налаштовує адміністратор групи на тарифі «Команда»' });
     }
-    await setDocumentSubscription(id, { groupId: user.group.id }, Boolean(subscribed));
+    await setDocumentSubscription(id, { groupId: user.group.id }, Boolean(subscribed), user.id);
   } else {
-    await setDocumentSubscription(id, { userId: user.id }, Boolean(subscribed));
+    await setDocumentSubscription(id, { userId: user.id }, Boolean(subscribed), user.id);
   }
   return res.json({ ok: true, documents: await listDocuments(sessionViewer(res)) });
 });

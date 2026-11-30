@@ -23,6 +23,7 @@ import {
   ScrollText,
   Settings2,
   UserRound,
+  Users,
   LogOut,
   LogIn,
 } from 'lucide-react';
@@ -59,8 +60,9 @@ import { HomeView } from './components/HomeView.tsx';
 import { themeCounts, themeOf } from './core/themes.ts';
 import { ThemeCord } from './components/ThemeCord.tsx';
 import { AboutView } from './components/AboutView.tsx';
+import { TeamView } from './components/TeamView.tsx';
 
-type NavSection = 'home' | 'about' | 'workspace' | 'acquire' | 'register' | 'monitoring' | 'history' | 'account';
+type NavSection = 'home' | 'about' | 'workspace' | 'acquire' | 'register' | 'team' | 'monitoring' | 'history' | 'account';
 type WorkspaceTab = 'registry' | 'digest' | 'parallel';
 type ThemeMode = 'light' | 'dark';
 
@@ -79,6 +81,8 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof ScrollText 
   { id: 'register', label: 'Внутрішні документи', icon: FolderKanban },
   { id: 'monitoring', label: 'Моніторинг актів', icon: Bell },
 ];
+
+const TEAM_NAV_ITEM = { id: 'team' as const, label: 'Команда', icon: Users };
 
 function getInitialTheme(): ThemeMode {
   if (typeof document !== 'undefined') {
@@ -219,6 +223,7 @@ export default function App() {
     }
   }, []);
 
+  const navItems = user?.group ? [...NAV_ITEMS, TEAM_NAV_ITEM] : NAV_ITEMS;
   const hasPaidPlan = user !== null && planAtLeast(user.subscription.plan, 'pro');
   const isGroupAdmin = user?.group?.memberRole === 'admin' && user.subscription.plan === 'team';
 
@@ -491,12 +496,17 @@ export default function App() {
 
   const handleExport = async (format: 'html' | 'csv' | 'json') => {
     if (!activePayload || activePayload.summary.id <= 0) return;
+    // Вікно відкривається синхронно в обробнику кліку, інакше блокувальник спливаючих вікон його заблокує.
+    const reportWindow = format === 'html' ? window.open('', '_blank') : null;
     // Запит із токеном: звіт для авторизованого користувача містить дайджест за внутрішніми документами.
     const res = await apiFetch(`${API_BASE}/api/comparisons/${activePayload.summary.id}/export?format=${format}`);
-    if (!res.ok) return;
+    if (!res.ok) {
+      reportWindow?.close();
+      return;
+    }
     const url = URL.createObjectURL(await res.blob());
-    if (format === 'html') {
-      window.open(url, '_blank', 'noopener');
+    if (reportWindow) {
+      reportWindow.location.href = url;
     } else {
       const link = document.createElement('a');
       link.href = url;
@@ -557,7 +567,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <div className="relative min-h-screen lg:h-screen lg:overflow-hidden bg-[var(--canvas)] text-[var(--text)] flex lg:p-4 lg:gap-4 overflow-x-clip">
         <Sidebar
-          items={NAV_ITEMS}
+          items={navItems}
           active={navSection === 'about' ? 'home' : navSection}
           onNavigate={setNavSection}
           onHome={() => setNavSection('home')}
@@ -577,7 +587,7 @@ export default function App() {
         <MobileDrawer
           open={mobileMenuOpen}
           onClose={() => setMobileMenuOpen(false)}
-          items={NAV_ITEMS}
+          items={navItems}
           active={navSection === 'about' ? 'home' : navSection}
           onNavigate={setNavSection}
           onHome={() => setNavSection('home')}
@@ -1152,6 +1162,24 @@ export default function App() {
                   </motion.div>
                 )}
 
+                {navSection === 'team' && user?.group && (
+                  <motion.div
+                    key="team"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -4 }}
+                    transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <TeamView
+                      user={user}
+                      internalDocuments={internalDocuments}
+                      documents={documents}
+                      onOpenRegister={() => setNavSection('register')}
+                      onOpenMonitoring={() => setNavSection('monitoring')}
+                    />
+                  </motion.div>
+                )}
+
                 {navSection === 'monitoring' && (
                   <motion.div
                     key="section-monitoring"
@@ -1162,7 +1190,7 @@ export default function App() {
                   >
                     {hasPaidPlan ? (
                       <MonitoringView
-                      canShareWithGroup={isGroupAdmin}
+                      groupRole={user?.group?.memberRole ?? null}
                       documents={documents}
                       notifications={notifications}
                       onRefreshAll={() => void refreshMetadata()}

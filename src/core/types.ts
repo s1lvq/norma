@@ -185,10 +185,14 @@ export interface DocumentRecord {
   radaId: string;
   title: string;
   kind: string;
+  /** Хоч одна підписка глядача: особиста або групи. */
   subscribed: boolean;
+  personalSubscribed: boolean;
   lastModified: string | null;
   createdAt: string;
   editionCount?: number;
+  /** Підписка від імені групи (моніторинг для команди) і хто її налаштував. */
+  groupSubscription: { byName: string | null } | null;
 }
 
 export interface EditionRecord {
@@ -212,6 +216,8 @@ export interface InternalDocumentRecord {
   id: number;
   /** personal — належить користувачеві, group — спільний реєстр групи. */
   scope: 'personal' | 'group';
+  /** Хто додав документ; null, якщо акаунт видалено. */
+  createdByName: string | null;
   title: string;
   version: string;
   owner: string;

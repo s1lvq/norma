@@ -179,6 +179,66 @@ describe('Role-based access control', () => {
     assert.equal(afterRemoval.json.user.subscription.plan, 'free');
   });
 
+  it('shared items show who added them; admins can promote and demote members', async () => {
+    const lead = await register('boss@example.com');
+    const colleague = await register('teammate@example.com');
+    const trial = await call('POST', '/api/account/plan', { token: lead.token, body: { plan: 'team' } });
+    await call('POST', '/api/group/members', { token: lead.token, body: { email: 'teammate@example.com' } });
+    const colleagueId = (await call('GET', '/api/account', { token: colleague.token })).json.user.id;
+
+    await call('POST', '/api/internal-documents', {
+      token: lead.token,
+      body: { scope: 'group', title: 'Регламент', clauseNo: 'п. 1', summary: 'Строк', refs: [{ actCode: '1-test', nodePath: 'ст. 1' }] },
+    });
+    const seen = await call('GET', '/api/internal-documents', { token: colleague.token });
+    assert.equal(seen.json.internalDocuments[0].createdByName, 'Тест');
+
+    const deniedWrite = await call('POST', '/api/internal-documents', {
+      token: colleague.token,
+      body: { scope: 'group', title: 'Ще', clauseNo: 'п. 1', summary: 'x', refs: [{ actCode: '1-test', nodePath: 'ст. 1' }] },
+    });
+    assert.equal(deniedWrite.status, 403);
+
+    const promoted = await call('PATCH', `/api/group/members/${colleagueId}`, { token: lead.token, body: { memberRole: 'admin' } });
+    assert.equal(promoted.status, 200);
+    const nowAllowed = await call('POST', '/api/internal-documents', {
+      token: colleague.token,
+      body: { scope: 'group', title: 'Ще', clauseNo: 'п. 1', summary: 'x', refs: [{ actCode: '1-test', nodePath: 'ст. 1' }] },
+    });
+    assert.equal(nowAllowed.status, 200);
+
+    assert.equal((await call('PATCH', `/api/group/members/${colleagueId}`, { token: lead.token, body: { memberRole: 'member' } })).status, 200);
+    const leadId = trial.json.user.id;
+    assert.equal((await call('PATCH', `/api/group/members/${leadId}`, { token: lead.token, body: { memberRole: 'member' } })).status, 400, 'the last admin stays');
+  });
+
+  it('monitoring has separate personal and team switches', async () => {
+    const lead = await register('watch-lead@example.com');
+    const colleague = await register('watch-mate@example.com');
+    await call('POST', '/api/account/plan', { token: lead.token, body: { plan: 'team' } });
+    await call('POST', '/api/group/members', { token: lead.token, body: { email: 'watch-mate@example.com' } });
+    const doc = await repo.upsertDocument({ radaId: '88-watch', title: 'Моніторинг' });
+
+    await call('POST', `/api/documents/${doc.id}/subscribe`, { token: lead.token, body: { subscribed: true, scope: 'group' } });
+    const find = async (token: string) => (await call('GET', '/api/documents', { token })).json.documents.find((d: any) => d.id === doc.id);
+
+    const asLead = await find(lead.token);
+    assert.equal(asLead.personalSubscribed, false);
+    assert.equal(asLead.groupSubscription.byName, 'Тест');
+    const asMember = await find(colleague.token);
+    assert.equal(asMember.subscribed, true, 'the member is covered by the team subscription');
+    assert.equal(asMember.personalSubscribed, false);
+    const memberTeamSwitch = await call('POST', `/api/documents/${doc.id}/subscribe`, { token: colleague.token, body: { subscribed: false, scope: 'group' } });
+    assert.equal(memberTeamSwitch.status, 403);
+
+    await call('POST', `/api/documents/${doc.id}/subscribe`, { token: colleague.token, body: { subscribed: true, scope: 'personal' } });
+    assert.equal((await find(colleague.token)).personalSubscribed, true);
+
+    // Прибираємо підписки, щоб інші тести не опитували портал.
+    await call('POST', `/api/documents/${doc.id}/subscribe`, { token: colleague.token, body: { subscribed: false, scope: 'personal' } });
+    await call('POST', `/api/documents/${doc.id}/subscribe`, { token: lead.token, body: { subscribed: false, scope: 'group' } });
+  });
+
   it('plan changes: trial first, cancellation any time, payment required afterwards', async () => {
     const { token } = await register('switcher@example.com');
     const started = await call('POST', '/api/account/plan', { token, body: { plan: 'pro' } });

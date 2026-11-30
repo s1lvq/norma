@@ -1,5 +1,5 @@
 import type { Response } from 'express';
-import { GroupError, addGroupMember, getGroup, removeGroupMember, renameGroup } from '../db/index.ts';
+import { GroupError, addGroupMember, getGroup, removeGroupMember, renameGroup, setMemberRole } from '../db/index.ts';
 import { createRouter } from '../http/asyncRouter.ts';
 import { requireGroupAdmin, sessionUser } from '../http/session.ts';
 
@@ -47,6 +47,20 @@ groupRouter.delete('/api/group/members/:userId', requireGroupAdmin, async (req, 
   if (!Number.isInteger(userId)) return res.status(400).json({ error: 'Некоректний ID учасника' });
   try {
     await removeGroupMember(groupIdOf(res), userId);
+  } catch (err) {
+    return respondWithError(res, err);
+  }
+  return res.json({ group: await getGroup(groupIdOf(res)) });
+});
+
+groupRouter.patch('/api/group/members/:userId', requireGroupAdmin, async (req, res) => {
+  const userId = Number(req.params.userId);
+  const { memberRole } = req.body as { memberRole?: string };
+  if (!Number.isInteger(userId) || (memberRole !== 'admin' && memberRole !== 'member')) {
+    return res.status(400).json({ error: 'Вкажіть учасника та роль' });
+  }
+  try {
+    await setMemberRole(groupIdOf(res), userId, memberRole);
   } catch (err) {
     return respondWithError(res, err);
   }

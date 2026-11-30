@@ -6,6 +6,7 @@ import { formatTimestamp } from './time.ts';
 
 interface InternalDocumentRow {
   id: number;
+  created_by_name: string | null;
   owner_user_id: number | null;
   group_id: number | null;
   title: string;
@@ -42,7 +43,9 @@ function groupBy<T, K>(items: T[], key: (item: T) => K): Map<K, T[]> {
 /** Документи, видимі глядачу: його власні та спільний реєстр його групи. */
 export async function listInternalDocuments(viewer: Viewer): Promise<InternalDocumentRecord[]> {
   const docs = await query<InternalDocumentRow>(
-    'SELECT * FROM internal_documents WHERE owner_user_id = $1 OR group_id = $2 ORDER BY id',
+    `SELECT d.*, u.name AS created_by_name
+     FROM internal_documents d LEFT JOIN users u ON u.id = d.created_by
+     WHERE d.owner_user_id = $1 OR d.group_id = $2 ORDER BY d.id`,
     [viewer.userId, viewer.groupId]
   );
   const ids = docs.map((d) => d.id);
@@ -60,6 +63,7 @@ export async function listInternalDocuments(viewer: Viewer): Promise<InternalDoc
   return docs.map((doc) => ({
     id: doc.id,
     scope: doc.group_id === null ? 'personal' : 'group',
+    createdByName: doc.created_by_name,
     title: doc.title,
     version: doc.version,
     owner: doc.owner,
@@ -116,7 +120,7 @@ async function insertProvision(client: pg.PoolClient, documentId: number, provis
 
 async function upsertInternalDocumentRow(
   client: pg.PoolClient,
-  input: { scope: DataScope; documentId?: number; title: string; version: string; owner: string }
+  input: { scope: DataScope; authorId: number; documentId?: number; title: string; version: string; owner: string }
 ): Promise<number> {
   const [ownerUserId, groupId] = scopeColumns(input.scope);
   if (input.documentId) {
@@ -140,8 +144,8 @@ async function upsertInternalDocumentRow(
     return existing.id;
   }
   const [created] = await query<{ id: number }>(
-    'INSERT INTO internal_documents (title, version, owner, owner_user_id, group_id) VALUES ($1, $2, $3, $4, $5) RETURNING id',
-    [input.title, input.version, input.owner, ownerUserId, groupId],
+    'INSERT INTO internal_documents (title, version, owner, owner_user_id, group_id, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id',
+    [input.title, input.version, input.owner, ownerUserId, groupId, input.authorId],
     client
   );
   return created.id;
@@ -158,7 +162,7 @@ export async function addInternalDocumentWithProvisions(input: {
   provisions: InternalProvisionInput[];
 }): Promise<InternalDocumentRecord> {
   const documentId = await inTransaction(async (client) => {
-    const id = await upsertInternalDocumentRow(client, input);
+    const id = await upsertInternalDocumentRow(client, { ...input, authorId: input.viewer.userId });
     if (input.replaceProvisions) {
       await query('DELETE FROM provisions WHERE document_id = $1', [id], client);
     }

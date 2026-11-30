@@ -82,3 +82,25 @@ export async function removeGroupMember(groupId: number, userId: number): Promis
     await query('DELETE FROM group_members WHERE group_id = $1 AND user_id = $2', [groupId, userId], client);
   });
 }
+
+/** Призначає або знімає роль адміністратора групи; остання адміністративна роль лишається. */
+export async function setMemberRole(groupId: number, userId: number, memberRole: GroupRole): Promise<void> {
+  await inTransaction(async (client) => {
+    const [member] = await query<{ member_role: GroupRole }>(
+      'SELECT member_role FROM group_members WHERE group_id = $1 AND user_id = $2 FOR UPDATE',
+      [groupId, userId],
+      client
+    );
+    if (!member) throw new GroupError('Учасника не знайдено');
+    if (member.member_role === memberRole) return;
+    if (member.member_role === 'admin') {
+      const [{ n }] = await query<{ n: number }>(
+        `SELECT COUNT(*)::int AS n FROM group_members WHERE group_id = $1 AND member_role = 'admin'`,
+        [groupId],
+        client
+      );
+      if (n <= 1) throw new GroupError('У групі має лишитися хоча б один адміністратор');
+    }
+    await query('UPDATE group_members SET member_role = $3 WHERE group_id = $1 AND user_id = $2', [groupId, userId, memberRole], client);
+  });
+}

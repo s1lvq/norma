@@ -29,58 +29,23 @@ interface ExtractedRef {
   externalAct: string | null;
 }
 
-const ORDINAL_TO_DIGIT: Record<string, string> = {
-  перший: '1',
-  першого: '1',
-  першій: '1',
-  першу: '1',
-  першої: '1',
-  другий: '2',
-  другого: '2',
-  другій: '2',
-  другу: '2',
-  другої: '2',
-  третій: '3',
-  третього: '3',
-  третій_м: '3',
-  третю: '3',
-  третьої: '3',
-  четвертий: '4',
-  четвертого: '4',
-  четвертій: '4',
-  четверту: '4',
-  четвертої: '4',
-  'п’ятий': '5',
-  'п’ятого': '5',
-  'п’ятій': '5',
-  'п’яту': '5',
-  'п’ятої': '5',
-  шостий: '6',
-  шостого: '6',
-  шостій: '6',
-  шосту: '6',
-  шостої: '6',
-  сьомий: '7',
-  сьомого: '7',
-  сьомій: '7',
-  сьому: '7',
-  сьомої: '7',
-  восьмий: '8',
-  восьмого: '8',
-  восьмій: '8',
-  восьму: '8',
-  восьмої: '8',
-  'дев’ятий': '9',
-  'дев’ятого': '9',
-  'дев’ятій': '9',
-  'дев’яту': '9',
-  'дев’ятої': '9',
-  десятий: '10',
-  десятого: '10',
-  десятій: '10',
-  десяту: '10',
-  десятої: '10',
-};
+/** Порядкові числівники в усіх відмінках, що трапляються у посиланнях («частиною третьою статті 5»). */
+const ORDINAL_FORMS: Array<[string, string[]]> = [
+  ['1', ['перший', 'першого', 'першому', 'першим', 'першій', 'першу', 'першої', 'першою']],
+  ['2', ['другий', 'другого', 'другому', 'другим', 'другій', 'другу', 'другої', 'другою']],
+  ['3', ['третій', 'третього', 'третьому', 'третім', 'третю', 'третьої', 'третьою']],
+  ['4', ['четвертий', 'четвертого', 'четвертому', 'четвертим', 'четвертій', 'четверту', 'четвертої', 'четвертою']],
+  ['5', ['п’ятий', 'п’ятого', 'п’ятому', 'п’ятим', 'п’ятій', 'п’яту', 'п’ятої', 'п’ятою']],
+  ['6', ['шостий', 'шостого', 'шостому', 'шостим', 'шостій', 'шосту', 'шостої', 'шостою']],
+  ['7', ['сьомий', 'сьомого', 'сьомому', 'сьомим', 'сьомій', 'сьому', 'сьомої', 'сьомою']],
+  ['8', ['восьмий', 'восьмого', 'восьмому', 'восьмим', 'восьмій', 'восьму', 'восьмої', 'восьмою']],
+  ['9', ['дев’ятий', 'дев’ятого', 'дев’ятому', 'дев’ятим', 'дев’ятій', 'дев’яту', 'дев’ятої', 'дев’ятою']],
+  ['10', ['десятий', 'десятого', 'десятому', 'десятим', 'десятій', 'десяту', 'десятої', 'десятою']],
+];
+
+const ORDINAL_TO_DIGIT: Record<string, string> = Object.fromEntries(
+  ORDINAL_FORMS.flatMap(([digit, words]) => words.map((word) => [word, digit]))
+);
 
 function parseRefLabel(raw: string): string | null {
   const n = normalizeText(raw);
@@ -426,13 +391,25 @@ function isEditorialEquivalent(oldText: string, newText: string): boolean {
   return true;
 }
 
+/** Позиція маркера як окремого слова: «має» не збігається з частиною слова «приймає». */
+function findWholeWordIndex(text: string, marker: string): number {
+  const escaped = marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = new RegExp(`(?<![а-яіїєґ’])${escaped}(?![а-яіїєґ’])`, 'i').exec(text);
+  return match ? match.index : -1;
+}
+
+/** Власний текст вузла разом із текстом усіх нащадків: норма часто міститься в дочірніх пунктах. */
+function subtreeText(tree: ActTree, node: ActNode): string {
+  return [node.text, ...node.childrenIds.map((id) => subtreeText(tree, tree.nodes[id]))].join(' ');
+}
+
 function extractSubjectBeforeModal(
   sentence: string,
   modalMarkers: Array<{ cls: ModalityClass; marker: string }>
 ): string | null {
   if (modalMarkers.length === 0) return null;
   const norm = normalizeText(sentence);
-  const idx = norm.indexOf(modalMarkers[0].marker);
+  const idx = findWholeWordIndex(norm, modalMarkers[0].marker);
   if (idx <= 0) return null;
   const prefix = norm.slice(0, idx).trim();
   // Take trailing clause after comma/semicolon/colon
@@ -669,7 +646,7 @@ function isContentWord(word: string): boolean {
  * Bump when classification rules change: saved comparisons with an older
  * version are recalculated the next time they are read.
  */
-export const CLASSIFIER_VERSION = 5;
+export const CLASSIFIER_VERSION = 6;
 
 /* ---------- Term replacing a reference to another act ---------- */
 
@@ -1401,7 +1378,19 @@ export function classifyChanges(
   for (const uId of matching.unmatchedOldRoots) {
     const u = oldTree.nodes[uId];
     if (!u) continue;
-    const w = dicts.weights['Додавання або вилучення структурного елемента'] ?? 0.8;
+    const structuralWeight = dicts.weights['Додавання або вилучення структурного елемента'] ?? 0.8;
+    // Скасування заборони, обов'язку чи умови значить не менше, ніж їх запровадження.
+    const removedText = subtreeText(oldTree, u);
+    const removedModalities = detectModalities(removedText, dicts.modality);
+    const removedConditions = detectConditionMarkers(removedText, dicts.conditions);
+    const removedTags: string[] = ['Додавання або вилучення структурного елемента'];
+    if (removedModalities.length > 0) removedTags.push('Модальність');
+    if (removedConditions.length > 0) removedTags.push('Умова або виняток');
+    const w = Math.max(
+      structuralWeight,
+      removedModalities.length > 0 ? (dicts.weights['Модальність'] ?? 1.0) : 0,
+      removedConditions.length > 0 ? (dicts.weights['Умова або виняток'] ?? 0.9) : 0
+    );
     const childSuffix = u.childrenIds.length > 0 ? ` (разом із ${u.childrenIds.length} складовими)` : '';
     const refShort = formatNodeRefShort(u);
     const topic = buildTopicPhrase(u.text);
@@ -1419,7 +1408,7 @@ export function classifyChanges(
       newLabel: null,
       nodeType: u.nodeType,
       structType: 'вилучення',
-      contentTypes: ['Додавання або вилучення структурного елемента'],
+      contentTypes: removedTags,
       significance: w,
       level: determineLevel(w),
       headline: topic ? `Вилучено ${refShort}: ${topic}` : `Вилучено ${refShort}`,
@@ -1444,8 +1433,9 @@ export function classifyChanges(
     const w = dicts.weights['Додавання або вилучення структурного елемента'] ?? 0.8;
     const childSuffix = v.childrenIds.length > 0 ? ` (разом із ${v.childrenIds.length} складовими)` : '';
     const extraTags: string[] = ['Додавання або вилучення структурного елемента'];
-    const mods = detectModalities(v.text, dicts.modality);
-    const conds = detectConditionMarkers(v.text, dicts.conditions);
+    const addedText = subtreeText(newTree, v);
+    const mods = detectModalities(addedText, dicts.modality);
+    const conds = detectConditionMarkers(addedText, dicts.conditions);
     if (mods.length > 0) extraTags.push('Модальність');
     if (conds.length > 0) extraTags.push('Умова або виняток');
 

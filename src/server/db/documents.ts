@@ -11,6 +11,9 @@ interface DocumentRow {
   title: string;
   kind: string;
   subscribed: boolean;
+  personal_subscribed: boolean;
+  group_subscribed: boolean;
+  group_subscribed_by: string | null;
   last_modified: string | null;
   created_at: Date;
   edition_count: number;
@@ -31,7 +34,13 @@ const DOCUMENT_SELECT = `
   SELECT d.*,
          (SELECT COUNT(*)::int FROM editions e WHERE e.document_id = d.id) AS edition_count,
          EXISTS (SELECT 1 FROM document_subscriptions s
-                 WHERE s.document_id = d.id AND (s.owner_user_id = $1 OR s.group_id = $2)) AS subscribed
+                 WHERE s.document_id = d.id AND (s.owner_user_id = $1 OR s.group_id = $2)) AS subscribed,
+         EXISTS (SELECT 1 FROM document_subscriptions s
+                 WHERE s.document_id = d.id AND s.owner_user_id = $1) AS personal_subscribed,
+         EXISTS (SELECT 1 FROM document_subscriptions s
+                 WHERE s.document_id = d.id AND s.group_id = $2) AS group_subscribed,
+         (SELECT u.name FROM document_subscriptions s JOIN users u ON u.id = s.created_by
+          WHERE s.document_id = d.id AND s.group_id = $2 LIMIT 1) AS group_subscribed_by
   FROM documents d`;
 
 function viewerParams(viewer?: Viewer): [number | null, number | null] {
@@ -45,9 +54,11 @@ function toDocumentRecord(row: DocumentRow): DocumentRecord {
     title: row.title,
     kind: row.kind,
     subscribed: row.subscribed,
+    personalSubscribed: row.personal_subscribed,
     lastModified: row.last_modified,
     createdAt: formatTimestamp(row.created_at),
     editionCount: row.edition_count,
+    groupSubscription: row.group_subscribed ? { byName: row.group_subscribed_by } : null,
   };
 }
 
@@ -100,13 +111,14 @@ export async function upsertDocument(input: {
 
 // ---------- Підписки (моніторинг) ----------
 
-export async function setDocumentSubscription(documentId: number, scope: DataScope, subscribed: boolean): Promise<void> {
+/** `actorId` — хто змінює підписку; зберігається як автор для прозорості в команді. */
+export async function setDocumentSubscription(documentId: number, scope: DataScope, subscribed: boolean, actorId: number): Promise<void> {
   const [ownerUserId, groupId] = scopeColumns(scope);
   if (subscribed) {
     await query(
-      `INSERT INTO document_subscriptions (document_id, owner_user_id, group_id) VALUES ($1, $2, $3)
+      `INSERT INTO document_subscriptions (document_id, owner_user_id, group_id, created_by) VALUES ($1, $2, $3, $4)
        ON CONFLICT DO NOTHING`,
-      [documentId, ownerUserId, groupId]
+      [documentId, ownerUserId, groupId, actorId]
     );
     return;
   }
@@ -128,7 +140,7 @@ export async function listSubscribers(documentId: number): Promise<DataScope[]> 
 /** Акти, на які є хоча б одна підписка: саме їх опитує планувальник. */
 export async function listMonitoredDocuments(): Promise<DocumentRecord[]> {
   const rows = await query<DocumentRow>(
-    `SELECT d.*, (SELECT COUNT(*)::int FROM editions e WHERE e.document_id = d.id) AS edition_count, TRUE AS subscribed
+    `SELECT d.*, (SELECT COUNT(*)::int FROM editions e WHERE e.document_id = d.id) AS edition_count, TRUE AS subscribed, FALSE AS personal_subscribed, FALSE AS group_subscribed, NULL AS group_subscribed_by
      FROM documents d WHERE EXISTS (SELECT 1 FROM document_subscriptions s WHERE s.document_id = d.id) ORDER BY d.id`
   );
   return rows.map(toDocumentRecord);

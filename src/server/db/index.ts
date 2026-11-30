@@ -42,7 +42,7 @@ export {
   type FullComparisonPayload,
   type PayloadOptions,
 } from './comparisons.ts';
-export { GroupError, addGroupMember, getGroup, removeGroupMember, renameGroup } from './groups.ts';
+export { GroupError, addGroupMember, getGroup, removeGroupMember, renameGroup, setMemberRole } from './groups.ts';
 export { countMonthlyComparisons, hasUsedEditionPairThisMonth, recordComparisonUse } from './usage.ts';
 export { viewerOf, type DataScope } from './scope.ts';
 export { createNotification, listNotifications, markNotificationSeen } from './notifications.ts';

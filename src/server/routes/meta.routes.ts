@@ -1,6 +1,6 @@
 import { createRouter } from '../http/asyncRouter.ts';
 import { getMethodConfig, saveMethodConfig } from '../db/index.ts';
-import { validateMethodParams } from '../../core/methodParams.ts';
+import { validateDictionaries, validateMethodParams } from '../../core/methodParams.ts';
 import { getLegislationStats } from '../legislationStats.ts';
 import { requireAdmin } from '../http/session.ts';
 

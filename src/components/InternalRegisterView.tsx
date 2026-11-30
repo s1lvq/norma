@@ -1,5 +1,4 @@
 import { API_BASE, apiFetch } from '../utils/apiBase.ts';
-import { Checkbox } from './Checkbox.tsx';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
@@ -980,7 +979,13 @@ export function InternalRegisterView({
       ...internalDocuments.map((d) => ({
         value: String(d.id),
         label: d.title,
-        subLabel: `${d.provisions.length} п.`,
+        subLabel: [
+          `${d.provisions.length} п.`,
+          d.scope === 'group' ? 'спільний' : 'особистий',
+          d.createdByName && d.scope === 'group' ? `додав(ла) ${d.createdByName}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
       })),
     ],
     [internalDocuments]
@@ -1051,6 +1056,26 @@ export function InternalRegisterView({
               <span className="text-[12px] font-semibold text-[var(--muted)]">
                 Документ компанії
               </span>
+              {canShareWithGroup && (
+                <div role="group" aria-label="Куди зберігати нові документи" className="inline-flex rounded-full bg-[var(--fill-1)] p-0.5 text-[12px] font-semibold">
+                  {[
+                    { value: false, label: 'Мій реєстр' },
+                    { value: true, label: 'Спільний реєстр' },
+                  ].map((option) => (
+                    <button
+                      key={option.label}
+                      type="button"
+                      aria-pressed={shareWithGroup === option.value}
+                      onClick={() => setShareWithGroup(option.value)}
+                      className={`px-3 py-1 rounded-full cursor-pointer transition-colors ${
+                        shareWithGroup === option.value ? 'bg-[var(--card)] text-[var(--text)] shadow-sm' : 'text-[var(--muted)]'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               {policy?.source === 'saved' && policy.savedDocId && (
                 <button
                   type="button"
@@ -1136,11 +1161,6 @@ export function InternalRegisterView({
                     >
                       Обрати файл
                     </button>
-                    {canShareWithGroup && !matchingSavedDoc && (
-                      <Checkbox checked={shareWithGroup} onChange={setShareWithGroup} className="text-[var(--muted)]">
-                        У спільний реєстр групи
-                      </Checkbox>
-                    )}
                     <span className="text-[var(--muted-2)]">·</span>
                     <button
                       type="button"
@@ -1255,7 +1275,9 @@ export function InternalRegisterView({
                         ? 'Зберігаємо…'
                         : matchingSavedDoc
                           ? 'Оновити в моїх документах'
-                          : 'Зберегти в мої документи'}
+                          : shareWithGroup && canShareWithGroup
+                            ? 'Зберегти у спільний реєстр'
+                            : 'Зберегти в мої документи'}
                     </button>
                     <span className="text-[var(--muted-2)]">·</span>
                     <button

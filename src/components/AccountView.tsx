@@ -234,7 +234,7 @@ function SubscriptionSection({ user, onUpdated }: { user: UserRecord; onUpdated:
                   <button
                     type="button"
                     onClick={() => void changePlan(plan.id)}
-                    disabled={busyPlan !== null || (plan.id === 'team' && isGroupMember)}
+                    disabled={busyPlan !== null || isGroupMember}
                     className={`w-full py-2.5 text-[13px] font-semibold rounded-full cursor-pointer disabled:opacity-50 ${
                       recommended ? 'macpaw-btn-primary' : 'macpaw-btn-secondary'
                     }`}
@@ -258,7 +258,9 @@ function SubscriptionSection({ user, onUpdated }: { user: UserRecord; onUpdated:
         })}
       </div>
       {isGroupMember && (
-        <p className="mt-3 text-[12px] text-[var(--muted)]">Ви користуєтесь тарифом групи — ним керує її адміністратор.</p>
+        <p className="mt-3 text-[12px] text-[var(--muted)]">
+          Ви користуєтесь тарифом групи «{user.group?.name}» як її учасник. Тариф, учасників і оплату змінює адміністратор групи.
+        </p>
       )}
       {pendingCancel && (
         <div role="alertdialog" aria-label="Підтвердження зміни тарифу" className="mt-4 rounded-2xl border border-[var(--card-border)] bg-[var(--fill-1)] p-4">
@@ -431,10 +433,16 @@ function GroupSection({ user, onUserUpdated }: { user: UserRecord; onUserUpdated
       title={`Група «${group?.name ?? membership.name}»`}
       description={
         isAdmin
-          ? 'Ви адміністратор групи: додаєте учасників, ведете спільний реєстр документів і спільний моніторинг.'
-          : 'Ви учасник групи: бачите спільний реєстр і сповіщення, але змінює їх адміністратор.'
+          ? 'Ви адміністратор групи: керуєте учасниками, їхніми ролями, спільним реєстром документів і спільним моніторингом.'
+          : 'Ви учасник групи: бачите спільний реєстр, сповіщення й хто що додав. Змінює їх адміністратор. Особисті документи видно лише вам.'
       }
     >
+      {group && (
+        <p className="mb-2 text-[12px] text-[var(--muted)]">
+          Місць зайнято: {group.members.length} з {group.maxMembers} ·{' '}
+          Адміністратори: {group.members.filter((m) => m.memberRole === 'admin').map((m) => m.name).join(', ')}
+        </p>
+      )}
       <ul className="divide-y divide-[var(--line)]">
         {group?.members.map((m) => (
           <li key={m.userId} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
@@ -447,13 +455,26 @@ function GroupSection({ user, onUserUpdated }: { user: UserRecord; onUserUpdated
               </div>
             </div>
             {isAdmin && m.userId !== user.id && (
-              <button
-                type="button"
-                onClick={() => void run(() => accountRequest(`/api/group/members/${m.userId}`, 'DELETE'))}
-                className="text-[12px] text-[var(--badge-high-text)] hover:underline cursor-pointer"
-              >
-                Видалити
-              </button>
+              <div className="flex items-center gap-4 shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    void run(() =>
+                      accountRequest(`/api/group/members/${m.userId}`, 'PATCH', { memberRole: m.memberRole === 'admin' ? 'member' : 'admin' })
+                    )
+                  }
+                  className="text-[12px] text-[var(--accent)] hover:underline cursor-pointer"
+                >
+                  {m.memberRole === 'admin' ? 'Зробити учасником' : 'Зробити адміністратором'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void run(() => accountRequest(`/api/group/members/${m.userId}`, 'DELETE'))}
+                  className="text-[12px] text-[var(--badge-high-text)] hover:underline cursor-pointer"
+                >
+                  Видалити
+                </button>
+              </div>
             )}
           </li>
         ))}

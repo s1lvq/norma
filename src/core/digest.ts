@@ -26,9 +26,9 @@ function collectSubtreeIds(tree: ActTree, rootId: string | null): Set<string> {
 
 /**
  * Resolve human-entered reference path like "ст. 10, ч. 3" or "стаття 16" or "ст. 25-1"
- * to a node in oldTree.
+ * to a node of the given edition tree.
  */
-function resolveProvisionRefToOldNode(tree: ActTree, refPath: string): string | null {
+function resolveProvisionRefToNode(tree: ActTree, refPath: string): string | null {
   const normRef = normalizeText(refPath)
     .replace(/\bстаття\b/g, 'ст.')
     .replace(/\bчастина\b/g, 'ч.')
@@ -97,6 +97,17 @@ function resolveProvisionRefToOldNode(tree: ActTree, refPath: string): string | 
 /**
  * Correlate detected legal act changes against internal company compliance register provisions.
  */
+const ANY_ACT = 'any';
+
+/** Код акта без регістру й пробілів: «1700-18» і «1700-18 » — той самий акт, «17» — інший. */
+function normalizeActCode(code: string): string {
+  return normalizeText(code).replace(/\s+/g, '');
+}
+
+function isSameActCode(a: string, b: string): boolean {
+  return normalizeActCode(a) === normalizeActCode(b);
+}
+
 export function buildComplianceDigest(
   actCode: string,
   oldTree: ActTree,
@@ -105,17 +116,13 @@ export function buildComplianceDigest(
   changes: ChangeRecord[],
   internalDocs: InternalDocumentRecord[]
 ): DigestResult {
-  const actCodeNorm = normalizeText(actCode);
   const reviewItems: DigestProvisionItem[] = [];
   const renumberOnlyItems: DigestProvisionItem[] = [];
   let totalProvisions = 0;
 
   for (const doc of internalDocs) {
     for (const prov of doc.provisions) {
-      const relevantRefs = prov.refs.filter((r) => {
-        const rc = normalizeText(r.actCode);
-        return rc === actCodeNorm || rc === 'any' || actCodeNorm.includes(rc) || rc.includes(actCodeNorm);
-      });
+      const relevantRefs = prov.refs.filter((r) => isSameActCode(r.actCode, actCode) || normalizeActCode(r.actCode) === ANY_ACT);
 
       if (relevantRefs.length === 0) continue;
       totalProvisions++;
@@ -123,23 +130,28 @@ export function buildComplianceDigest(
       const hitChangesMap = new Map<number, DigestAffectedChange>();
 
       for (const ref of relevantRefs) {
-        const aId = resolveProvisionRefToOldNode(oldTree, ref.nodePath);
-        if (!aId) continue;
+        // Пункт може посилатися на норму, що є лише в новій редакції.
+        const oldAnchorId = resolveProvisionRefToNode(oldTree, ref.nodePath);
+        const newAnchorId = oldAnchorId
+          ? (matching.oldToNew[oldAnchorId] ?? null)
+          : resolveProvisionRefToNode(newTree, ref.nodePath);
+        const matchedOldId = oldAnchorId ?? (newAnchorId ? (matching.newToOld[newAnchorId] ?? null) : null);
+        if (!oldAnchorId && !newAnchorId) continue;
 
-        const mappedAId = matching.oldToNew[aId] ?? null;
-        const subOldA = collectSubtreeIds(oldTree, aId);
-        const subNewMA = collectSubtreeIds(newTree, mappedAId);
+        const subOld = collectSubtreeIds(oldTree, matchedOldId);
+        const subNew = collectSubtreeIds(newTree, newAnchorId);
 
         for (const c of changes) {
           let isHit = false;
-          // Match change if it sits within Sub(a) ∪ Sub(M(a)) or encloses node a
-          if (c.oldNodeId && subOldA.has(c.oldNodeId)) {
+          // Зміна потрапляє в Sub(a) ∪ Sub(M(a)) або охоплює вузол a в одній із редакцій
+          if (c.oldNodeId && subOld.has(c.oldNodeId)) {
             isHit = true;
-          } else if (c.newNodeId && subNewMA.has(c.newNodeId)) {
+          } else if (c.newNodeId && subNew.has(c.newNodeId)) {
             isHit = true;
-          } else if (c.oldNodeId) {
-            const subChangeOld = collectSubtreeIds(oldTree, c.oldNodeId);
-            if (subChangeOld.has(aId)) isHit = true;
+          } else if (c.oldNodeId && matchedOldId && collectSubtreeIds(oldTree, c.oldNodeId).has(matchedOldId)) {
+            isHit = true;
+          } else if (c.newNodeId && newAnchorId && collectSubtreeIds(newTree, c.newNodeId).has(newAnchorId)) {
+            isHit = true;
           }
 
           if (isHit && !hitChangesMap.has(c.id)) {

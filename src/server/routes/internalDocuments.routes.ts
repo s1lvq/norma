@@ -113,6 +113,7 @@ router.post('/api/internal-documents/check-impact', requirePlan('pro'), async (r
       targetDoc = {
         id: -1,
         scope: 'personal',
+        createdByName: null,
         title: (documentTitle ?? '').trim() || 'Завантажений документ',
         version: (documentVersion ?? '').trim() || `ред. ${new Date().getFullYear()}`,
         owner: (documentOwner ?? '').trim() || 'Юридичний відділ',

@@ -12,7 +12,6 @@
     "lint": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
     "db:migrate": "tsx scripts/migrate.ts",
-    "docs:diagrams": "plantuml -tsvg -o ../rendered docs/diagrams/*.puml",
     "dev:demo": "tsx scripts/demo.ts"
   },
   "dependencies": {
