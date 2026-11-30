@@ -1,0 +1,14 @@
+# Локальне середовище розробки: PostgreSQL. У промисловому розгортанні використовується керований Neon.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: norma
+      POSTGRES_PASSWORD: norma
+      POSTGRES_DB: norma
+    ports:
+      - "5432:5432"
+    volumes:
+      - norma-pgdata:/var/lib/postgresql/data
+volumes:
+  norma-pgdata:

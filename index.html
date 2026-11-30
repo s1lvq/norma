@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Crect x='1' y='1' width='42' height='42' rx='12' fill='%23FFFFFF' stroke='%23E3E6EC' stroke-width='1.5'/%3E%3Ccircle cx='17.5' cy='22' r='6.8' fill='none' stroke='%238E95A5' stroke-width='3'/%3E%3Ccircle cx='26.5' cy='22' r='6.8' fill='none' stroke='%237FA7CF' stroke-width='3'/%3E%3C/svg%3E" />
+    <title>Norma — Простий і точний аналіз змін у законах України</title>
+    <meta
+      name="description"
+      content="Зручний аналіз структурних і змістовних змін у нормативно-правових актах України та перевірка впливу на внутрішні документи компанії."
+    />
+    <meta property="og:title" content="Norma — Простий і точний аналіз змін у законах України" />
+    <meta
+      property="og:description"
+      content="Порівнюйте редакції законів України, бачте суть змін без зайвого шуму та тримайте внутрішні документи в актуальному стані."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Caveat:wght@600&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('norma_theme');
+          var theme = saved === 'dark' ? 'dark' : 'light';
+          document.documentElement.setAttribute('data-theme', theme);
+          if (theme === 'dark') {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="antialiased selection:bg-[#7FA7CF]/25 selection:text-[#14151A] dark:selection:bg-[#9EC3E6]/30 dark:selection:text-[#F3F4F8]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
