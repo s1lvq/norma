@@ -22,6 +22,9 @@ const DEV_GROUP_OWNER = { email: 'dev-group-admin@dev.norma', name: 'Адмін�
 
 export class DevProfileError extends Error {}
 
+/** TEMP: ключ dev mode не вимагається, у тому числі на production. Поставити false, щоб повернути перевірку. */
+const TEMP_SKIP_DEV_KEY = true;
+
 function devModeKey(): string | null {
   return process.env.DEV_MODE_KEY?.trim() || null;
 }
@@ -34,12 +37,13 @@ export function isDevModeEnabled(): boolean {
 
 /** Чи потрібно вводити ключ: завжди, коли DEV_MODE_KEY задано. */
 export function isDevKeyRequired(): boolean {
+  if (TEMP_SKIP_DEV_KEY) return false;
   return devModeKey() !== null;
 }
 
 export function isDevKeyValid(provided: unknown): boolean {
   const expected = devModeKey();
-  if (!expected) return true;
+  if (!expected || TEMP_SKIP_DEV_KEY) return true;
   if (typeof provided !== 'string') return false;
   const digest = (value: string) => crypto.createHash('sha256').update(value).digest();
   return crypto.timingSafeEqual(digest(provided), digest(expected));

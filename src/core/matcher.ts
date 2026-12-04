@@ -442,6 +442,9 @@ export function matchActTrees(
           ) {
             simMatrix[i][j] = params.theta;
           }
+          // Слабкі збіги (sim < θ) обнуляються до розв'язання задачі призначення, щоб дві пари
+          // з подібністю трохи нижче порога не витіснили одну надійну пару (див. п. 5.2).
+          if (simMatrix[i][j] < params.theta) simMatrix[i][j] = 0;
         }
       }
 
@@ -521,7 +524,7 @@ export function matchActTrees(
             return Math.max(score, params.theta);
           }
           return score;
-        });
+        }).map((score) => (score < params.theta ? 0 : score));
       });
 
       const newlyPaired: Array<[string, string]> = [];
